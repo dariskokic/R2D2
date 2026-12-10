@@ -1,5 +1,4 @@
 import java.awt.*;
-import java.util.Arrays;
 import java.util.Scanner;
 
 public class R2D2TextToSpeech {
@@ -26,8 +25,7 @@ lettre a déjà été lu, alors on la mémorise avec comme valeur sa fréquence.
 
 
     void main() {
-        // essais();
-        animation("Pourquoi ne pas faire un texte encore plus long quoi?");
+        essais();
     }
 
     /**
@@ -159,7 +157,9 @@ lettre a déjà été lu, alors on la mémorise avec comme valeur sa fréquence.
         texte = myscan.nextLine();
         System.out.println("Durée du texte: " + dureeDuTexteMs(texte) + "ms");
 
-        StdAudio.play(sonDuTexte(texte));
+        // La fonction animation joue le son directement
+        animation(texte);
+
         System.out.println("Voudriez vous sauvegarder l'audio? oui/non");
         answer = myscan.next();
 
@@ -169,45 +169,51 @@ lettre a déjà été lu, alors on la mémorise avec comme valeur sa fréquence.
             System.out.println("Quelle type utiliser? .wav/.au/.aif");
             answer += myscan.next();
             StdAudio.save(answer, sonDuTexte(texte));
+            System.out.println("Merci d'avoir essayé R2D2");
         }
         else
-            System.out.println("C'est pas grave, je t'accepte comme tu es.");
+            System.out.println("Merci tout de même d'avoir essayé R2D2");
     }
 
-/*************************************
- * Méthodes pour l'animation de R2D2 *
- *************************************/
+    /*************************************
+     * Méthodes pour l'animation de R2D2 *
+     *************************************/
 
 // Vous définirez ici les méthodes nécessaires pour l'animation de R2D2
 
     // Permet de dessiner un trait affecté par le son
-private static void animation(String texte) {
-    StdDraw.setScale(-50, 50);
-    StdDraw.enableDoubleBuffering();
-    Position oeilPos = new Position(0, 0);
-    Position textPos = new Position(0, 40);
+    private static void animation(String texte) {
+        StdDraw.setScale(-50, 50);
+        // Le double buffering permet d'ajouter à StdDraw
+        // l'option de mettre pause ou de play, fait pour l'animation
+        StdDraw.enableDoubleBuffering();
+        Position oeilPos = new Position(0, 0); // Positions des formes
+        Position textPos = new Position(0, 40); // Position du texte
 
-    for (int i = 0; i < texte.length(); i++) {
-        char symbole = texte.charAt(i);
-        double freq = frequence(symbole);
-        double taille = dureeSymboleMs(symbole) / 10.0;
+        for (int i = 0; i < texte.length(); i++) {
+            char symbole = texte.charAt(i);
+            double freq = frequence(symbole);
+            double taille = dureeSymboleMs(symbole) / 10.0;
 
-        StdDraw.clear();
-        textPos.drawText(Color.black, texte.substring(0, i + 1));
-        if (freq > 0) {
-            double ratio = (freq - FMIN) / (FMAX - FMIN);
-            Color couleur = new Color((int) (255 * ratio), 0,
-                    (int) (255 * (1 - ratio)), (int) (255 * (1 - ratio)));
-            oeilPos.drawCircle(couleur, taille, true);
+            StdDraw.clear(); // Nettoie après chaque image
+            textPos.drawText(Color.black, texte.substring(0, i + 1));
+
+            // Dessine un cercle lorsqu'un son est joué
+            if (freq > 0) {
+                double ratio = (freq - FMIN) / (FMAX - FMIN);
+                Color couleur = new Color((int) (255 * ratio), 0,
+                        (int) (255 * (1 - ratio)), (int) (255 * (1 - ratio)));
+                oeilPos.drawCircle(couleur, taille, true);
+            }
+
+            // Dessine un carré lorsque aucun son n'est joué
+            else
+                oeilPos.drawSquare(Color.gray, taille, true);
+
+            StdDraw.show();
+
+            StdAudio.play(sonDuSymbole(symbole)); // Joue le son du symbole
+            StdDraw.pause(PAUSE_ENTRE_LETTRES_MS);
         }
-
-        else
-            oeilPos.drawSquare(Color.gray, taille, true);
-
-        StdDraw.show();
-
-        StdAudio.play(sonDuSymbole(symbole));
-        StdDraw.pause(PAUSE_ENTRE_LETTRES_MS);
     }
-}
 }
