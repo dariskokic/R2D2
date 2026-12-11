@@ -165,16 +165,4 @@ public class Position {
         StdDraw.setPenColor(color);
         StdDraw.text(x, y, input);
     }
-
-    /**
-     * Dessine un texte caractère par caractère
-     * d'une couleur et d'un texte choisi
-     * @param color la couleur choisie pour le texte
-     * @param input le texte que l'on veut écrire
-     */
-    void drawAnimatedText(Color color, String input){
-        StdDraw.setPenColor(color);
-        for (int i = 0; i < input.length(); i++)
-            drawText(color, input.substring(0, i + 1));
-    }
 }

@@ -1,12 +1,18 @@
+/*
+    Auteurs : Daris KOKIC & Noah Faouz
+    Groupe : 12 - A2
+ */
+
 import java.awt.*;
 import java.util.Scanner;
 
 public class R2D2TextToSpeech {
     /*
-Le code pour la fréquence pourrait être amélioré avec un Hashmap
-capable de mémoriser quelles lettres on déjà été lus, et si une
-lettre a déjà été lu, alors on la mémorise avec comme valeur sa fréquence.
- */
+    Hypothèse d'optimisation :
+    Le code pour la fréquence pourrait être amélioré avec un Hashmap
+    capable de mémoriser quelles lettres on déjà été lus, et si une
+    lettre a déjà été lu, alors on la mémorise avec comme valeur sa fréquence.
+     */
 
     private static final double FMIN = 150.0;
     private static final double FMAX = 3000.0;
@@ -23,7 +29,9 @@ lettre a déjà été lu, alors on la mémorise avec comme valeur sa fréquence.
     private static final int DUREE_PONCTUATION_MS = 150;
     private static final int DUREE_SILENCE_FINAL_MS = 200;
 
-
+    /**
+     * Permet d'appeler les fonctions nécessaires
+     */
     void main() {
         essais();
     }
@@ -44,12 +52,15 @@ lettre a déjà été lu, alors on la mémorise avec comme valeur sa fréquence.
         int compteur = 0;
         int pointDepart = 0;
 
+        // Boucle à travers chaque caractère de la chaine
         while (compteur < texte.length()) {
             double[] sonSymbole = sonDuSymbole(texte.charAt(compteur));
 
+            // Boucle à travers les échantillons du son du caractère
             for (int i = 0; i < sonSymbole.length; i++)
                 son[pointDepart + i] = sonSymbole[i];
 
+            // Permet également de placer un silence entre chaque lettre
             pointDepart += sonSymbole.length + nbEchantillonsPause;
             compteur++;
         }
@@ -76,15 +87,15 @@ lettre a déjà été lu, alors on la mémorise avec comme valeur sa fréquence.
         if (VOYELLES.contains(String.valueOf(symbole)))
             return DUREE_VOYELLE_MS;
 
-            // Vérifie si le caractère est une une ponctuation
+        // Vérifie si le caractère est une ponctuation
         else if (PONCTUATION.contains(String.valueOf(symbole)))
             return DUREE_PONCTUATION_MS;
 
-            // Vérifie si le caractère est un tout autre caractère
+        // Vérifie si le caractère est une consonne ou un chiffre
         else if (ALPHABET.contains(String.valueOf(symbole)))
             return DUREE_CONSONNE_CHIFFRE_MS;
 
-            // Si aucun cas n'est vrai, alors c'est un espace
+        // Si nul n'est vrai, alors c'est un espace
         else
             return DUREE_ESPACE_MS;
     }
@@ -119,7 +130,7 @@ lettre a déjà été lu, alors on la mémorise avec comme valeur sa fréquence.
     }
 
     /**
-     * Génère un signal sinusoïde votre texte al pur
+     * Génère un signal sinusoïdal storé dans un tableau
      * @param frequence
      * @param dureeMs
      * @return tableau des échantillons
@@ -136,20 +147,22 @@ lettre a déjà été lu, alors on la mémorise avec comme valeur sa fréquence.
         return sinus;
     }
 
+    /**
+     * Permet d'essayer le code en demandant à l'utilisateur d'y mettre
+     * une entrée qui sera traduit en un son qui peut être enregistré
+     */
     private static void essais(){
         Scanner myscan = new Scanner(System.in);
         String texte;
         String texte2 = "aaaaa";
         String texte3 = "bbbbb";
-        char caractere = 'u';
         String answer;
+        char caractere = 'u';
 
         System.out.println("Durée du symbole " + caractere + " : " +
                 dureeSymboleMs(caractere) + "ms");
-
         System.out.println("Durée d'un texte de 5 voyelles : " +
                 dureeDuTexteMs(texte2) + "ms");
-
         System.out.println("Durée d'un texte de 5 consonnes : " +
                 dureeDuTexteMs(texte3) + "ms");
 
@@ -181,11 +194,80 @@ lettre a déjà été lu, alors on la mémorise avec comme valeur sa fréquence.
 
 // Vous définirez ici les méthodes nécessaires pour l'animation de R2D2
 
-    // Permet de dessiner un trait affecté par le son
+/*
+ * C'est une classe créée à partir de zéro
+ * et utilisée dans des TP précédents.
+ * Créer une classe donne une meilleure lisibilité et nous permet
+ * d'en apprendre grandement plus sur la programmation orientée objet.
+ * Elle prend comme valeur une position en X et Y
+ * qui est ici la position horizontale et verticale.
+ */
+
+    public static class Position {
+        /**
+         * Champ qui permet de stocker des variables X et Y
+         */
+        double x;
+        double y;
+
+        /**
+         * Constructeur qui renvoie les données du champs
+         * @param x longueur
+         * @param y hauteur
+         */
+        Position(double x, double y){
+            this.x = x;
+            this.y = y;
+        }
+
+        /**
+         * Dessine un carré d'une couleur, taille et remplissage choisie
+         * @param color la couleur choisie pour le carré
+         * @param size la taille choisie pour le carré
+         * @param filled si on la veut remplie ou non
+         */
+        void drawSquare(Color color, double size, boolean filled){
+            StdDraw.setPenColor(color);
+            if (filled)
+                StdDraw.filledSquare(x, y, size);
+            else
+                StdDraw.square(x, y, size);
+        }
+
+        /**
+         * Dessine un cercle d'une couleur, taille et remplissage choisie
+         * @param color la couleur choisie pour le cercle
+         * @param radius le rayon choisi pour le cercle
+         * @param filled si on la veut remplie ou non
+         */
+        void drawCircle(Color color, double radius, boolean filled){
+            StdDraw.setPenColor(color);
+            if (filled)
+                StdDraw.filledCircle(x, y, radius);
+            else
+                StdDraw.circle(x, y, radius);
+        }
+
+        /**
+         * Dessine un texte d'une couleur et un texte choisi
+         * @param color la couleur choisie pour le texte
+         * @param input le texte que l'on veut écrire
+         */
+        void drawText(Color color, String input){
+            StdDraw.setPenColor(color);
+            StdDraw.text(x, y, input);
+        }
+    }
+
+
+    /**
+     * Produit une animation synchronisé avec le son produit de R2D2
+     * @param texte l'entrée de l'utilisateur
+     */
     private static void animation(String texte) {
         StdDraw.setScale(-50, 50);
-        // Le double buffering permet d'ajouter à StdDraw
-        // l'option de mettre pause ou de play, fait pour l'animation
+        // Le double buffering permet d'afficher une image
+        // que lorsque StdDraw.show(); est utilisé
         StdDraw.enableDoubleBuffering();
         Position oeilPos = new Position(0, 0); // Positions des formes
         Position textPos = new Position(0, 40); // Position du texte
@@ -202,7 +284,7 @@ lettre a déjà été lu, alors on la mémorise avec comme valeur sa fréquence.
             if (freq > 0) {
                 double ratio = (freq - FMIN) / (FMAX - FMIN);
                 Color couleur = new Color((int) (255 * ratio), 0,
-                        (int) (255 * (1 - ratio)), (int) (255 * (1 - ratio)));
+                        (int) (255 * (1 - ratio)), 255);
                 oeilPos.drawCircle(couleur, taille, true);
             }
 
