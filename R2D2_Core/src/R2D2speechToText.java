@@ -1,3 +1,8 @@
+/*
+    Auteurs : Daris KOKIC & Noah Faouz
+    Groupe : 12 - A2
+ */
+
 public class R2D2speechToText {
 
     // Plage de fréquences donnée par le sujet
