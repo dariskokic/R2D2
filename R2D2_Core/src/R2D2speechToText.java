@@ -27,24 +27,25 @@ public class R2D2speechToText {
     public static final int SILENCE_MIN = 100;
 
     /**
-     * Décode un fichier audio et affiche le texte. Le fichier peut être
-     * donné en argument, sinon un menu le demande à l'utilisateur.
-     *
-     * @param args fichier audio à décoder (facultatif)
+     * Décode un fichier audio choisi via le menu et affiche le texte.
      */
-    public static void main(String[] args) {
-        String fichier;
-        if (args.length > 0 && estFichierValide(args[0])) {
-            fichier = args[0];
-        } else {
-            fichier = demanderFichier();
-        }
+    public static void main() {
+        String fichier = demanderFichier();
         if (fichier == null) {
             return;
         }
         double[] signal = StdAudio.read(fichier);
         double[][] parties = decouper(signal);
-        System.out.println(decoder(signal, parties));
+        afficher(decoder(signal, parties));
+    }
+
+    /**
+     * Affiche un message dans la console.
+     *
+     * @param message texte à afficher
+     */
+    private static void afficher(String message) {
+        System.out.println(message);
     }
 
     /**
@@ -69,25 +70,25 @@ public class R2D2speechToText {
         boolean continuer = true;
 
         while (continuer) {
-            System.out.println("1 - Entrer le nom du fichier (.wav)\n2 - Quitter");
+            afficher("1 - Entrer le nom du fichier (.wav)\n2 - Quitter");
             String choix = clavier.nextLine();
 
             switch (choix) {
                 case "1":
-                    System.out.println("Nom du fichier :");
+                    afficher("Nom du fichier :");
                     String nom = clavier.nextLine();
                     if (estFichierValide(nom)) {
                         fichier = nom;
                         continuer = false;
                     } else {
-                        System.out.println("Fichier introuvable.");
+                        afficher("Fichier introuvable.");
                     }
                     break;
                 case "2":
                     continuer = false;
                     break;
                 default:
-                    System.out.println("Choix invalide.");
+                    afficher("Choix invalide.");
             }
         }
         return fichier;
