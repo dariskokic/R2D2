@@ -1,153 +1,114 @@
-import java.util.Arrays;
-import java.util.logging.Logger;
+import java.io.File;
+import java.util.Scanner;
 
 public class R2D2speechToText {
 
-    // Journal utilisé pour afficher le résultat.
-    private static final Logger LOGGER =
-            Logger.getLogger(R2D2speechToText.class.getName());
-
-    // Fréquence minimale utilisée (en Hz), donnée par le sujet.
+    // Plage de fréquences donnée par le sujet
     public static final double FMIN = 150.0;
-
-    // Fréquence maximale utilisée (en Hz), donnée par le sujet.
     public static final double FMAX = 3000.0;
 
-    // Même alphabet que dans R2D2TextToSpeech
+    // Mêmes symboles et même pas que dans R2D2TextToSpeech :
+    // sinon le décodage est faux
     public static final String ALPHABET =
             "AÀBCÇDEÉÈFGHIJKLMNOPQRSTUVWXYZaàâbcçdeéèêëfgh'"
                     + "iîïjklmnoôöpqrstuùvwxyz0123456789.;?";
-
-    // Écart de fréquence (en Hz) entre deux symboles consécutifs.
     public static final double FREQUENCY_STEP =
             (FMAX - FMIN) / ALPHABET.length();
 
-    // Nombre de symboles de fin d'alphabet jamais prononcés.
-    public static final int NB_SYMBOLES_NON_PRONONCES = 3;
-
-    // Pause ajoutée après chaque lettre (en ms).
+    // Durées utilisées à la génération du son (en ms)
     public static final int PAUSE_ENTRE_LETTRES_MS = 5;
-
-    // Durée du silence d'un espace (en ms).
     public static final int DUREE_ESPACE_MS = 50;
-
-    // Durée du silence d'une ponctuation (en ms).
     public static final int DUREE_PONCTUATION_MS = 150;
 
-    // Durée d'un espace, pause qui suit comprise (en ms).
-    public static final int ESPACE_COMPLET_MS =
-            DUREE_ESPACE_MS + PAUSE_ENTRE_LETTRES_MS;
-
-    // Durée d'une ponctuation, pause qui suit comprise (en ms).
-    public static final int PONCTUATION_COMPLETE_MS =
-            DUREE_PONCTUATION_MS + PAUSE_ENTRE_LETTRES_MS;
-
-    // Reste de silence (en ms) à partir duquel on lit un espace.
-    public static final double SEUIL_ESPACE_MS = ESPACE_COMPLET_MS / 2.0;
-
-    // Reste de silence (en ms) à partir duquel on lit une ponctuation.
-    public static final double SEUIL_PONCTUATION_MS =
-            (ESPACE_COMPLET_MS + PONCTUATION_COMPLETE_MS) / 2.0;
-
-    // Valeur en dessous de laquelle un échantillon est considéré nul.
+    // Réglages pour repérer les silences
+    // (le signal est généré, donc les silences valent 0)
     public static final double EPS = 1e-4;
-
-    // Nombre d'échantillons nuls d'affilée qui forment un vrai silence.
+    // un vrai silence = au moins 100 échantillons nuls d'affilée
     public static final int SILENCE_MIN = 100;
 
-    // Pas du balayage rapide des fréquences (en Hz).
-    public static final double PAS_BALAYAGE_GROSSIER = 10.0;
-
-    // Pas du balayage précis des fréquences (en Hz).
-    public static final double PAS_BALAYAGE_FIN = 0.5;
-
     /**
-     * Point d'entrée : lit le fichier audio, le décode et affiche le texte.
+     * Décode un fichier audio et affiche le texte. Le fichier peut être
+     * donné en argument, sinon un menu le demande à l'utilisateur.
      *
-     * @param args fichier audio à décoder (facultatif, "dARIS.wav" par
-     *             défaut)
+     * @param args fichier audio à décoder (facultatif)
      */
     public static void main(String[] args) {
-        String fichier = choisirFichier(args);
-        double[] signal = StdAudio.read(fichier);
-
-        double[][] parties = decouper(signal);
-        String resultat = decoder(signal, parties);
-
-        LOGGER.info(resultat);
-    }
-
-    /**
-     * Choisit le fichier à décoder.
-     *
-     * @param args arguments de la ligne de commande
-     * @return le premier argument s'il existe, sinon le fichier d'exemple
-     */
-    private static String choisirFichier(String[] args) {
-        return args.length > 0 ? args[0] : "dARIS.wav";
-    }
-
-    /**
-     * Découpe le signal en parties successives : son, silence, son...
-     *
-     * @param signal échantillons du fichier audio
-     * @return un tableau de parties {debut, fin} (fin exclue), en
-     *         échantillons
-     */
-    public static double[][] decouper(double[] signal) {
-        double[][] parties = creerTableauParties(signal.length);
-        int nb = 0;
-        int position = 0;
-
-        while (position < signal.length) {
-            int finSon = trouverFinDuSon(signal, position);
-            nb = ajouterPartie(parties, nb, position, finSon);
-
-            int finSilence = trouverFinDuSilence(signal, finSon);
-            nb = ajouterPartie(parties, nb, finSon, finSilence);
-
-            position = finSilence;
+        String fichier;
+        if (args.length > 0 && estFichierValide(args[0])) {
+            fichier = args[0];
+        } else {
+            fichier = demanderFichier();
         }
-        return Arrays.copyOf(parties, nb);
+        if (fichier == null) {
+            return;
+        }
+        double[] signal = StdAudio.read(fichier);
+        double[][] parties = decouper(signal);
+        System.out.println(decoder(signal, parties));
     }
 
     /**
-     * Crée un tableau assez grand pour contenir toutes les parties.
+     * Indique si un nom correspond à un fichier audio existant.
      *
-     * @param tailleSignal nombre d'échantillons du signal
-     * @return un tableau de lignes vides
+     * @param nom nom du fichier
+     * @return vrai si le fichier existe et se termine par ".wav"
      */
-    private static double[][] creerTableauParties(int tailleSignal) {
-        return new double[2 * (tailleSignal / SILENCE_MIN + 1)][];
+    private static boolean estFichierValide(String nom) {
+        return nom.endsWith(".wav") && new File(nom).isFile();
     }
 
     /**
-     * Indique si un échantillon est sonore.
+     * Affiche le menu et redemande tant que le nom du fichier n'est pas
+     * valide.
      *
-     * @param echantillon valeur de l'échantillon
-     * @return vrai s'il n'est pas (quasi) nul
+     * @return le nom du fichier choisi, ou null si l'utilisateur quitte
      */
-    private static boolean estSonore(double echantillon) {
-        return Math.abs(echantillon) > EPS;
+    public static String demanderFichier() {
+        Scanner clavier = new Scanner(System.in);
+        String fichier = null;
+        boolean continuer = true;
+
+        while (continuer) {
+            System.out.println("1 - Entrer le nom du fichier (.wav)\n2 - Quitter");
+            String choix = clavier.nextLine();
+
+            switch (choix) {
+                case "1":
+                    System.out.println("Nom du fichier :");
+                    String nom = clavier.nextLine();
+                    if (estFichierValide(nom)) {
+                        fichier = nom;
+                        continuer = false;
+                    } else {
+                        System.out.println("Fichier introuvable.");
+                    }
+                    break;
+                case "2":
+                    continuer = false;
+                    break;
+                default:
+                    System.out.println("Choix invalide.");
+            }
+        }
+        return fichier;
     }
 
     /**
      * Cherche la fin du son qui commence à une position donnée.
-     *
-     * <p>Une sinusoïde passe par 0 de temps en temps : on attend donc
-     * {@code SILENCE_MIN} zéros d'affilée avant de conclure.
+     * On s'arrête après SILENCE_MIN zéros d'affilée (une sinusoïde passe
+     * par 0 de temps en temps).
      *
      * @param signal échantillons du fichier audio
      * @param debut  indice de début du son
      * @return l'indice qui suit le dernier échantillon non nul du son
      */
-    private static int trouverFinDuSon(double[] signal, int debut) {
+    public static int trouverFinDuSon(double[] signal, int debut) {
         int fin = debut;
         int zeros = 0;
         int i = debut;
 
         while (i < signal.length && zeros < SILENCE_MIN) {
-            if (estSonore(signal[i])) {
+            if (Math.abs(signal[i]) > EPS) {
                 fin = i + 1;
                 zeros = 0;
             } else {
@@ -165,53 +126,45 @@ public class R2D2speechToText {
      * @param debut  indice de début du silence
      * @return l'indice du prochain échantillon non nul
      */
-    private static int trouverFinDuSilence(double[] signal, int debut) {
-        int i = debut;
-        while (i < signal.length && !estSonore(signal[i])) {
-            i++;
+    public static int trouverFinDuSilence(double[] signal, int debut) {
+        int j = debut;
+        while (j < signal.length && Math.abs(signal[j]) <= EPS) {
+            j++;
         }
-        return i;
+        return j;
     }
 
     /**
-     * Ajoute une partie au tableau si elle n'est pas vide.
+     * Découpe le signal en parties successives : son, silence, son...
      *
-     * @param parties tableau des parties
-     * @param nb      nombre de parties déjà ajoutées
-     * @param debut   début de la partie (en échantillons)
-     * @param fin     fin de la partie, exclue (en échantillons)
-     * @return le nouveau nombre de parties
+     * @param signal échantillons du fichier audio
+     * @return un tableau de parties {debut, fin} (fin exclue)
      */
-    private static int ajouterPartie(double[][] parties, int nb,
-                                     int debut, int fin) {
-        if (fin > debut) {
-            parties[nb] = new double[]{debut, fin};
-            return nb + 1;
+    public static double[][] decouper(double[] signal) {
+        int n = signal.length;
+        double[][] parties = new double[2 * (n / SILENCE_MIN + 1)][];
+        int nb = 0;
+        int i = 0;
+
+        while (i < n) {
+            int finSon = trouverFinDuSon(signal, i);
+            if (finSon > i) {
+                parties[nb] = new double[]{i, finSon};
+                nb++;
+            }
+
+            int finSilence = trouverFinDuSilence(signal, finSon);
+            if (finSilence > finSon) {
+                parties[nb] = new double[]{finSon, finSilence};
+                nb++;
+            }
+            i = finSilence;
         }
-        return nb;
-    }
 
-    /**
-     * Calcule l'angle de la sinusoïde pour un échantillon donné.
-     *
-     * @param indexRelatif position de l'échantillon depuis le début du son
-     * @param frequence    fréquence testée (en Hz)
-     * @return l'angle en radians
-     */
-    private static double angleDe(int indexRelatif, double frequence) {
-        double t = indexRelatif / (double) StdAudio.SAMPLE_RATE;
-        return 2.0 * Math.PI * frequence * t;
-    }
-
-    /**
-     * Calcule la longueur d'un vecteur du plan.
-     *
-     * @param a première coordonnée
-     * @param b seconde coordonnée
-     * @return la norme du vecteur (a, b)
-     */
-    private static double norme(double a, double b) {
-        return Math.sqrt(a * a + b * b);
+        // Recopie à la taille exacte
+        double[][] resultat = new double[nb][];
+        System.arraycopy(parties, 0, resultat, 0, nb);
+        return resultat;
     }
 
     /**
@@ -223,78 +176,20 @@ public class R2D2speechToText {
      * @param frequence    fréquence testée (en Hz)
      * @return le score : plus il est grand, plus la fréquence est présente
      */
-    private static double scoreFrequence(double[] echantillons,
-                                         int debut, int fin,
-                                         double frequence) {
+    public static double scoreFrequence(double[] echantillons,
+                                        int debut, int fin,
+                                        double frequence) {
         double sommeCos = 0.0;
         double sommeSin = 0.0;
 
         for (int i = debut; i < fin; i++) {
-            double angle = angleDe(i - debut, frequence);
+            double t = (i - debut) / (double) StdAudio.SAMPLE_RATE;
+            double angle = 2.0 * Math.PI * frequence * t;
             sommeCos += echantillons[i] * Math.cos(angle);
             sommeSin += echantillons[i] * Math.sin(angle);
         }
-        return norme(sommeCos, sommeSin) / (fin - debut);
-    }
-
-    /**
-     * Balaie une plage de fréquences et retourne la meilleure.
-     *
-     * @param signal    échantillons du fichier audio
-     * @param debut     indice de début du son (inclus)
-     * @param fin       indice de fin du son (exclu)
-     * @param depart    première fréquence testée (en Hz)
-     * @param arrivee   dernière fréquence testée (en Hz)
-     * @param pas       écart entre deux fréquences testées (en Hz)
-     * @param reference fréquence à battre, gardée si personne ne la dépasse
-     * @return la fréquence qui a le meilleur score
-     */
-    private static double meilleureFrequence(double[] signal,
-                                             int debut, int fin,
-                                             double depart, double arrivee,
-                                             double pas, double reference) {
-        double meilleure = reference;
-        double scoreMax = scoreFrequence(signal, debut, fin, reference);
-
-        for (double f = depart; f <= arrivee; f += pas) {
-            double score = scoreFrequence(signal, debut, fin, f);
-            if (score > scoreMax) {
-                scoreMax = score;
-                meilleure = f;
-            }
-        }
-        return meilleure;
-    }
-
-    /**
-     * Balayage rapide sur toute la plage de fréquences.
-     *
-     * @param signal échantillons du fichier audio
-     * @param debut  indice de début du son (inclus)
-     * @param fin    indice de fin du son (exclu)
-     * @return une fréquence approximative
-     */
-    private static double balayageGrossier(double[] signal,
-                                           int debut, int fin) {
-        return meilleureFrequence(signal, debut, fin, FMIN, FMAX,
-                PAS_BALAYAGE_GROSSIER, FMIN);
-    }
-
-    /**
-     * Balayage précis autour d'une fréquence candidate.
-     *
-     * @param signal échantillons du fichier audio
-     * @param debut  indice de début du son (inclus)
-     * @param fin    indice de fin du son (exclu)
-     * @param centre fréquence candidate (en Hz)
-     * @return la fréquence affinée
-     */
-    private static double balayageFin(double[] signal, int debut, int fin,
-                                      double centre) {
-        double marge = PAS_BALAYAGE_GROSSIER;
-        return meilleureFrequence(signal, debut, fin,
-                centre - marge, centre + marge,
-                PAS_BALAYAGE_FIN, centre);
+        double norme = Math.sqrt(sommeCos * sommeCos + sommeSin * sommeSin);
+        return norme / (fin - debut);
     }
 
     /**
@@ -307,29 +202,26 @@ public class R2D2speechToText {
      */
     public static double frequenceDominante(double[] signal,
                                             int debut, int fin) {
-        double approximation = balayageGrossier(signal, debut, fin);
-        return balayageFin(signal, debut, fin, approximation);
-    }
-
-    /**
-     * Retrouve la position dans l'alphabet d'une fréquence.
-     *
-     * @param frequence fréquence (en Hz)
-     * @return l'indice du symbole correspondant
-     */
-    private static int indexDansAlphabet(double frequence) {
-        return (int) Math.round((frequence - FMIN) / FREQUENCY_STEP);
-    }
-
-    /**
-     * Indique si un symbole de l'alphabet peut être prononcé.
-     *
-     * @param i indice du symbole dans l'alphabet
-     * @return vrai si l'indice est valide et n'est pas un symbole muet
-     */
-    private static boolean estIndexPrononce(int i) {
-        int nbPrononces = ALPHABET.length() - NB_SYMBOLES_NON_PRONONCES;
-        return i >= 0 && i < nbPrononces;
+        // Étape 1 : balayage rapide tous les 10 Hz
+        double meilleure = FMIN;
+        double scoreMax = -1;
+        for (double f = FMIN; f <= FMAX; f += 10.0) {
+            double score = scoreFrequence(signal, debut, fin, f);
+            if (score > scoreMax) {
+                scoreMax = score;
+                meilleure = f;
+            }
+        }
+        // Étape 2 : balayage précis (0,5 Hz) autour du meilleur candidat
+        double centre = meilleure;
+        for (double f = centre - 10.0; f <= centre + 10.0; f += 0.5) {
+            double score = scoreFrequence(signal, debut, fin, f);
+            if (score > scoreMax) {
+                scoreMax = score;
+                meilleure = f;
+            }
+        }
+        return meilleure;
     }
 
     /**
@@ -340,114 +232,37 @@ public class R2D2speechToText {
      *         invalide
      */
     public static char caractere(double frequence) {
-        int i = indexDansAlphabet(frequence);
-        if (!estIndexPrononce(i)) {
+        int i = (int) Math.round((frequence - FMIN) / FREQUENCY_STEP);
+        // Les 3 derniers symboles (ponctuation) ne sont jamais prononcés
+        if (i < 0 || i >= ALPHABET.length() - 3) {
             return '?';
         }
         return ALPHABET.charAt(i);
     }
 
     /**
-     * Indique si le silence restant ressemble à une ponctuation.
-     *
-     * @param resteMs silence restant à traduire (en ms)
-     * @return vrai s'il est plus proche d'une ponctuation que d'un espace
-     */
-    private static boolean ressembleAPonctuation(double resteMs) {
-        return resteMs > SEUIL_PONCTUATION_MS;
-    }
-
-    /**
-     * Indique s'il reste assez de silence pour contenir un symbole.
-     *
-     * @param resteMs silence restant à traduire (en ms)
-     * @return vrai s'il reste au moins un espace à lire
-     */
-    private static boolean resteUnSymbole(double resteMs) {
-        return resteMs > SEUIL_ESPACE_MS;
-    }
-
-    /**
      * Traduit un silence en espaces ou en ponctuation.
-     *
-     * <p>Le silence contient d'abord la pause qui suit la lettre, puis
-     * {@code ESPACE_COMPLET_MS} par espace ou
-     * {@code PONCTUATION_COMPLETE_MS} par ponctuation.
+     * Le silence contient d'abord la pause de 5 ms après la lettre, puis
+     * 55 ms par espace (50 + pause) ou 155 ms par ponctuation (150 + pause).
      *
      * @param dureeMs durée du silence (en ms)
-     * @return les espaces et points correspondants (un point est utilisé
-     *         pour toute ponctuation, car on ne sait pas laquelle)
+     * @return les espaces et points correspondants
      */
     public static String silenceEnTexte(double dureeMs) {
         double reste = dureeMs - PAUSE_ENTRE_LETTRES_MS;
         StringBuilder texte = new StringBuilder();
 
-        while (resteUnSymbole(reste)) {
-            if (ressembleAPonctuation(reste)) {
+        while (reste > (DUREE_ESPACE_MS + PAUSE_ENTRE_LETTRES_MS) / 2.0) {
+            if (reste > 105) {
+                // Plus proche de 155 que de 55 : ponctuation (on met un point)
                 texte.append(".");
-                reste -= PONCTUATION_COMPLETE_MS;
+                reste -= DUREE_PONCTUATION_MS + PAUSE_ENTRE_LETTRES_MS;
             } else {
                 texte.append(" ");
-                reste -= ESPACE_COMPLET_MS;
+                reste -= DUREE_ESPACE_MS + PAUSE_ENTRE_LETTRES_MS;
             }
         }
         return texte.toString();
-    }
-
-    /**
-     * Calcule la durée d'une partie du signal.
-     *
-     * @param debut début de la partie (en échantillons)
-     * @param fin   fin de la partie, exclue (en échantillons)
-     * @return la durée en millisecondes
-     */
-    private static double dureeEnMs(int debut, int fin) {
-        return (fin - debut) * 1000.0 / StdAudio.SAMPLE_RATE;
-    }
-
-    /**
-     * Indique si une partie est un son (les sons sont aux indices pairs).
-     *
-     * @param indexPartie indice de la partie
-     * @return vrai si c'est un son, faux si c'est un silence
-     */
-    private static boolean estUnSon(int indexPartie) {
-        return indexPartie % 2 == 0;
-    }
-
-    /**
-     * Indique si une partie est la dernière du signal.
-     *
-     * @param indexPartie indice de la partie
-     * @param parties     toutes les parties du signal
-     * @return vrai s'il s'agit de la dernière partie
-     */
-    private static boolean estDernierePartie(int indexPartie,
-                                             double[][] parties) {
-        return indexPartie == parties.length - 1;
-    }
-
-    /**
-     * Décode un son en une lettre.
-     *
-     * @param signal échantillons du fichier audio
-     * @param debut  indice de début du son (inclus)
-     * @param fin    indice de fin du son (exclu)
-     * @return le caractère correspondant
-     */
-    private static char decoderSon(double[] signal, int debut, int fin) {
-        return caractere(frequenceDominante(signal, debut, fin));
-    }
-
-    /**
-     * Décode un silence en espaces ou en ponctuation.
-     *
-     * @param debut début du silence (en échantillons)
-     * @param fin   fin du silence, exclue (en échantillons)
-     * @return le texte correspondant
-     */
-    private static String decoderSilence(int debut, int fin) {
-        return silenceEnTexte(dureeEnMs(debut, fin));
     }
 
     /**
@@ -455,7 +270,7 @@ public class R2D2speechToText {
      * un espace ou une ponctuation.
      *
      * @param signal  échantillons du fichier audio
-     * @param parties parties du signal, obtenues avec {@link #decouper}
+     * @param parties parties du signal, obtenues avec decouper
      * @return le texte décodé
      */
     public static String decoder(double[] signal, double[][] parties) {
@@ -465,11 +280,14 @@ public class R2D2speechToText {
             int debut = (int) parties[p][0];
             int fin = (int) parties[p][1];
 
-            if (estUnSon(p)) {
-                resultat.append(decoderSon(signal, debut, fin));
-            } else if (!estDernierePartie(p, parties)) {
+            if (p % 2 == 0) {
+                // Les sons sont aux indices pairs
+                double frequence = frequenceDominante(signal, debut, fin);
+                resultat.append(caractere(frequence));
+            } else if (p < parties.length - 1) {
                 // Le dernier silence (fin de fichier) est ignoré
-                resultat.append(decoderSilence(debut, fin));
+                double dureeMs = (fin - debut) * 1000.0 / StdAudio.SAMPLE_RATE;
+                resultat.append(silenceEnTexte(dureeMs));
             }
         }
         return resultat.toString();
